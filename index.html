@@ -252,26 +252,31 @@
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Shift
                 </button>
             </div>
+
+            <!-- Employer Breakdown Strip (New Feature) -->
+            <div id="employerBreakdown" class="hidden px-4 sm:px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Breakdown by Employer</div>
+                <div id="employerBreakdownList" class="flex flex-wrap gap-2"></div>
+            </div>
         </section>
 
-        <!-- TAB 2: Pay Reconciliation Log -->
+        <!-- TAB 2: Pay Reconciliation Table -->
         <section id="view-reconcile" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-base font-bold">Pay Period Reconciliation</h2>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Compare estimated pay against your actual bank deposit to spot missing money.</p>
+                    <h2 class="text-base font-bold">Pay Reconciliation</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Compare weekly or fortnightly estimated pay against what actually landed in your bank.</p>
                 </div>
-                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm">
+                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                     New Pay Reconciliation
                 </button>
             </div>
-
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr class="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                            <th class="px-4 py-3.5">Pay Period / Note</th>
+                            <th class="px-4 py-3.5">Pay Period</th>
                             <th class="px-4 py-3.5">Employer</th>
                             <th class="px-4 py-3.5">Est. Gross</th>
                             <th class="px-4 py-3.5">Est. Tax</th>
@@ -281,22 +286,12 @@
                             <th class="px-4 py-3.5 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody id="reconcileTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
-                        <!-- Populated by JS -->
-                    </tbody>
+                    <tbody id="reconcileTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
                 </table>
             </div>
-
-            <!-- Empty State -->
             <div id="reconcileEmptyState" class="hidden py-12 px-4 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400">
-                    <i data-lucide="file-check-2" class="w-6 h-6"></i>
-                </div>
                 <h3 class="text-sm font-semibold">No pay reconciliations yet</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">Record your payslip / bank deposit against your shifts to verify you were paid correctly.</p>
-                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Log Pay Period
-                </button>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Click "New Pay Reconciliation" to log a weekly or fortnightly payout.</p>
             </div>
         </section>
 
@@ -421,8 +416,14 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Employer *</label>
-                        <input type="text" id="recEmployer" list="employerSuggestions" required placeholder="e.g. Stanmore Pub" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="recEmployer" list="employerSuggestions" required placeholder="e.g. Stanmore Pub" oninput="autofillRecGrossForEmployer(this.value)" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
+                </div>
+
+                <!-- Quick-pick companies from current week -->
+                <div id="recWeekCompaniesWrap" class="hidden bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 border border-slate-200 dark:border-slate-700/80 space-y-1.5">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pick a Company for This Week (Autofills Gross)</div>
+                    <div id="recWeekCompaniesList" class="flex flex-wrap gap-1.5"></div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-4">
@@ -934,6 +935,33 @@
                 });
             }
 
+            // 2b. Render Employer Breakdown Strip
+            const breakdownWrap = document.getElementById('employerBreakdown');
+            const breakdownList = document.getElementById('employerBreakdownList');
+            if (filtered.length === 0) {
+                breakdownWrap.classList.add('hidden');
+            } else {
+                const byEmp = {};
+                filtered.forEach(s => {
+                    const fin = calcShiftFinancials(s);
+                    const key = s.employer || 'Unknown';
+                    if (!byEmp[key]) byEmp[key] = { hours: 0, net: 0, count: 0 };
+                    byEmp[key].hours += fin.hours;
+                    byEmp[key].net += fin.estNet;
+                    byEmp[key].count++;
+                });
+                breakdownList.innerHTML = Object.entries(byEmp)
+                    .sort((a, b) => b[1].hours - a[1].hours)
+                    .map(([name, info]) => `
+                        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs shadow-sm">
+                            <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(name)}</span>
+                            <span class="text-slate-500 dark:text-slate-400">${info.hours.toFixed(2)}h (${info.count})</span>
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400">${formatMoney(info.net)}</span>
+                        </div>
+                    `).join('');
+                breakdownWrap.classList.remove('hidden');
+            }
+
             // 3. Render Reconciliation Table
             renderReconciliations();
             lucide.createIcons();
@@ -1211,8 +1239,77 @@
         function openBatchReconcileModal() {
             document.getElementById('reconcileForm').reset();
             document.getElementById('recTaxPct').value = settings.defaultTaxPct;
+
+            // Default label to the currently selected week range
+            const { start, end } = getWeekBounds(selectedWeekStart);
+            const opts = { day: 'numeric', month: 'short' };
+            document.getElementById('recLabel').value = `${start.toLocaleDateString('en-AU', opts)} – ${end.toLocaleDateString('en-AU', opts)}`;
+
+            // Build quick-pick buttons for each company worked in the selected week
+            const wrap = document.getElementById('recWeekCompaniesWrap');
+            const list = document.getElementById('recWeekCompaniesList');
+            const byEmp = {};
+            shifts.forEach(s => {
+                const d = new Date(s.date + 'T00:00:00');
+                if (d >= start && d <= end) {
+                    const emp = s.employer || 'Unknown';
+                    const fin = calcShiftFinancials(s);
+                    if (!byEmp[emp]) byEmp[emp] = { gross: 0, hours: 0, count: 0 };
+                    byEmp[emp].gross += fin.estGross;
+                    byEmp[emp].hours += fin.hours;
+                    byEmp[emp].count++;
+                }
+            });
+
+            const entries = Object.entries(byEmp);
+            if (entries.length > 0) {
+                list.innerHTML = entries.map(([emp, info]) => {
+                    const safeEmp = escapeHtml(emp).replace(/'/g, '&#39;');
+                    return `
+                    <button type="button" onclick="selectRecWeekCompany('${safeEmp}', ${info.gross.toFixed(2)})" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-sm transition">
+                        <span>${escapeHtml(emp)}</span>
+                        <span class="text-slate-400 font-normal">${info.hours.toFixed(2)}h</span>
+                        <span class="text-indigo-600 dark:text-indigo-400">${formatMoney(info.gross)}</span>
+                    </button>
+                `;
+                }).join('');
+                wrap.classList.remove('hidden');
+
+                // Auto-select the first company (or the currently filtered employer)
+                const activeEmpFilter = document.getElementById('employerFilter').value;
+                const defaultEmp = (activeEmpFilter !== 'all' && byEmp[activeEmpFilter]) ? activeEmpFilter : entries[0][0];
+                selectRecWeekCompany(defaultEmp, byEmp[defaultEmp].gross);
+            } else {
+                wrap.classList.add('hidden');
+            }
+
             updateRecPreview();
             document.getElementById('reconcileModal').classList.remove('hidden');
+        }
+
+        function selectRecWeekCompany(employer, gross) {
+            document.getElementById('recEmployer').value = employer;
+            document.getElementById('recGross').value = Number(gross).toFixed(2);
+            updateRecPreview();
+        }
+
+        function autofillRecGrossForEmployer(empName) {
+            const target = String(empName || '').trim().toLowerCase();
+            if (!target) return;
+            const { start, end } = getWeekBounds(selectedWeekStart);
+            let gross = 0;
+            let found = false;
+            shifts.forEach(s => {
+                const d = new Date(s.date + 'T00:00:00');
+                if (d >= start && d <= end && (s.employer || '').trim().toLowerCase() === target) {
+                    gross += calcShiftFinancials(s).estGross;
+                    found = true;
+                }
+            });
+            if (found) {
+                document.getElementById('recGross').value = gross.toFixed(2);
+                updateRecPreview();
+            }
         }
 
         function closeReconcileModal() {
@@ -1236,6 +1333,33 @@
             } else {
                 diffEl.className = 'text-base font-extrabold text-slate-900 dark:text-white';
             }
+        }
+
+        function saveReconciliation(e) {
+            e.preventDefault();
+            const rec = {
+                id: 'rec-' + Date.now(),
+                date: new Date().toISOString().split('T')[0],
+                label: document.getElementById('recLabel').value.trim(),
+                employer: document.getElementById('recEmployer').value.trim(),
+                estGross: Number(document.getElementById('recGross').value) || 0,
+                taxPct: Number(document.getElementById('recTaxPct').value) || 0,
+                actualPaid: Number(document.getElementById('recActual').value) || 0,
+                notes: document.getElementById('recNotes').value.trim()
+            };
+            reconciliations.unshift(rec);
+            saveData();
+            closeReconcileModal();
+            renderAll();
+            switchTab('reconcile');
+            showToast('Pay reconciliation saved');
+        }
+
+        function deleteReconciliation(id) {
+            reconciliations = reconciliations.filter(r => r.id !== id);
+            saveData();
+            renderAll();
+            showToast('Reconciliation deleted');
         }
         function switchTab(tab) {
             const shiftsView = document.getElementById('view-shifts');
@@ -1349,19 +1473,33 @@
                     for (let i = 1; i < lines.length; i++) {
                         const cols = parseCSVLine(lines[i]);
                         if (cols.length < 7) continue;
-                        const actualVal = cols[11] !== undefined && cols[11] !== '' ? Number(cols[11]) : null;
+                        const parseNum = v => Number(String(v || '').replace(/[^0-9.-]/g, ''));
+                        const date = String(cols[0] || '').trim();
+                        const employer = String(cols[1] || '').trim();
+                        const start = normalizeTime(cols[2], '09:00');
+                        const end = normalizeTime(cols[3], '17:00');
+                        const breakMins = Number(cols[4]) || 0;
+                        const rate = parseNum(cols[6]) || 0;
+                        const multiplier = Number(cols[7]) || 1.0;
+                        const status = String(cols[10] || '').trim() === 'verified' ? 'verified' : 'pending';
+                        const rawActual = cols[11];
+                        const actualVal = (rawActual === undefined || String(rawActual).trim() === '') ? null : parseNum(rawActual);
+                        const notes = String(cols[13] || '').trim();
+
+                        if (!date || !employer) continue;
                         shifts.push({
                             id: 'shift-' + Date.now() + '-' + i,
-                            date: (cols[0] || '').trim(),
-                            employer: (cols[1] || '').trim(),
-                            start: normalizeTime(cols[2], '09:00'),
-                            end: normalizeTime(cols[3], '17:00'),
-                            breakMins: Number(cols[4]) || 0,
-                            rate: Number(cols[6]) || 0,
-                            multiplier: Number(cols[7]) || 1.0,
-                            status: (cols[10] || 'pending').trim() === 'verified' ? 'verified' : 'pending',
-                            actualPaid: isNaN(actualVal) ? null : actualVal,
-                            notes: (cols[13] || '').trim()
+                            date,
+                            employer,
+                            start,
+                            end,
+                            breakMins,
+                            breakUnpaid: true,
+                            rate,
+                            multiplier,
+                            notes,
+                            status,
+                            actualPaid: (actualVal === null || isNaN(actualVal)) ? null : actualVal
                         });
                         importedCount++;
                     }
@@ -1568,19 +1706,24 @@
                 const sep = url.includes('?') ? '&' : '?';
                 const data = await jsonpRequest(`${url}${sep}action=list`);
                 if (data && data.ok && Array.isArray(data.shifts)) {
-                    shifts = data.shifts.map(s => ({
-                        id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
-                        date: String(s.date || '').replace(/^'/, '').split('T')[0],
-                        employer: String(s.employer || ''),
-                        start: normalizeTime(s.start, '09:00'),
-                        end: normalizeTime(s.end, '17:00'),
-                        breakMins: Number(s.breakMins) || 0,
-                        rate: Number(s.rate) || 0,
-                        multiplier: Number(s.multiplier) || 1.0,
-                        notes: String(s.notes || ''),
-                        status: s.status === 'verified' ? 'verified' : 'pending',
-                        actualPaid: (s.actualPaid === '' || s.actualPaid === null || s.actualPaid === undefined) ? null : Number(s.actualPaid)
-                    }));
+                    const parseNum = v => Number(String(v || '').replace(/[^0-9.-]/g, ''));
+                    shifts = data.shifts.map(s => {
+                        const rawActual = s.actualPaid;
+                        const actualVal = (rawActual === '' || rawActual === null || rawActual === undefined) ? null : parseNum(rawActual);
+                        return {
+                            id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+                            date: String(s.date || '').replace(/^'/, '').split('T')[0],
+                            employer: String(s.employer || ''),
+                            start: normalizeTime(s.start, '09:00'),
+                            end: normalizeTime(s.end, '17:00'),
+                            breakMins: Number(s.breakMins) || 0,
+                            rate: parseNum(s.rate) || 0,
+                            multiplier: Number(s.multiplier) || 1.0,
+                            notes: String(s.notes || ''),
+                            status: s.status === 'verified' ? 'verified' : 'pending',
+                            actualPaid: (actualVal === null || isNaN(actualVal)) ? null : actualVal
+                        };
+                    });
                     saveData();
                     renderAll();
                     syncUrl = url;
