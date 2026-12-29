@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShiftGuard — Work Hours & Pay Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom scrollbar for clean tables */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.7);
+        }
+        /* Smooth modal transitions */
+        .modal-enter {
+            animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 font-sans antialiased">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/30">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight leading-none truncate">ShiftGuard</h1>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">Hours &amp; Pay Reconciliation</p>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openSyncModal()" title="Google Sheets Sync" class="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition shadow-sm">
+                    <span id="syncHeaderDot" class="w-2 h-2 shrink-0 rounded-full bg-slate-400"></span>
+                    <i data-lucide="sheet" class="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"></i>
+                    <span>Sheets Sync</span>
+                </button>
+                <button onclick="exportToCSV()" title="Export CSV Backup" class="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition shadow-sm">
+                    <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+                    <span>Export CSV</span>
+                </button>
+                <button onclick="triggerImportCSV()" title="Import CSV Backup" class="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition shadow-sm">
+                    <i data-lucide="upload" class="w-4 h-4 shrink-0"></i>
+                    <span>Import CSV</span>
+                </button>
+                <input type="file" id="csvImportInput" accept=".csv,text/csv" class="hidden" onchange="importFromCSV(event)">
+                <button onclick="toggleTheme()" title="Toggle Dark/Light Mode" class="inline-flex items-center justify-center whitespace-nowrap px-3 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition shadow-sm">
+                    <i data-lucide="moon" class="w-4 h-4 hidden dark:block"></i>
+                    <i data-lucide="sun" class="w-4 h-4 block dark:hidden"></i>
+                </button>
+                <button onclick="openShiftModal()" class="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white transition shadow-sm shadow-indigo-500/25">
+                    <i data-lucide="plus" class="w-4 h-4 shrink-0"></i>
+                    <span>Add Shift</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Toast Notification -->
+        <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+            <div class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium">
+                <i id="toast-icon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+                <span id="toast-message">Saved successfully</span>
+            </div>
+        </div>
+
+        <!-- Global Controls Bar (Timeframe + Default Tax Setting) -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">Timeframe:</span>
+                <select id="timeframeFilter" onchange="renderAll()" class="text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all">All Time</option>
+                    <option value="this_month">This Month</option>
+                    <option value="last_month">Last Month</option>
+                    <option value="last_14">Last 14 Days (Fortnight)</option>
+                    <option value="last_7">Last 7 Days</option>
+                </select>
+                <select id="employerFilter" onchange="renderAll()" class="text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all">All Employers</option>
+                </select>
+                <select id="statusFilter" onchange="renderAll()" class="text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all">All Statuses</option>
+                    <option value="pending">Pending Verification</option>
+                    <option value="verified">Paid / Verified</option>
+                    <option value="discrepancy">Underpaid / Discrepancy</option>
+                </select>
+            </div>
+
+            <div class="flex items-center gap-2 text-sm">
+                <label for="defaultTaxInput" class="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Est. Tax Rate (%):</label>
+                <input type="number" id="defaultTaxInput" min="0" max="60" step="0.5" value="15" onchange="updateDefaultTax(this.value)" class="w-20 text-center font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+        </div>
+
+        <!-- Dashboard KPI Summary Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Hours -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Hours</span>
+                    <div class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+                        <i data-lucide="clock" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="kpi-hours" class="text-2xl sm:text-3xl font-extrabold tracking-tight">0.00 hrs</div>
+                <p id="kpi-shifts-count" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Across 0 shifts</p>
+            </div>
+
+            <!-- Estimated Net Pay -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Est. Net Pay</span>
+                    <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                        <i data-lucide="calculator" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="kpi-est-net" class="text-2xl sm:text-3xl font-extrabold tracking-tight">$0.00</div>
+                <p id="kpi-est-gross" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Gross: $0.00 (incl. tax)</p>
+            </div>
+
+            <!-- Actual Pay Received -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Actual Received</span>
+                    <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400">
+                        <i data-lucide="wallet" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="kpi-actual" class="text-2xl sm:text-3xl font-extrabold tracking-tight">$0.00</div>
+                <p id="kpi-verified-count" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">0 shifts reconciled</p>
+            </div>
+
+            <!-- Discrepancy / Difference -->
+            <div id="kpi-diff-card" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Discrepancy</span>
+                    <div id="kpi-diff-icon-wrap" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                        <i data-lucide="scale" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="kpi-diff" class="text-2xl sm:text-3xl font-extrabold tracking-tight">$0.00</div>
+                <p id="kpi-diff-label" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">All reconciled shifts match</p>
+            </div>
+        </section>
+
+        <!-- View Tabs -->
+        <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
+            <button id="tab-shifts" onclick="switchTab('shifts')" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 transition">
+                Shift History
+            </button>
+            <button id="tab-reconcile" onclick="switchTab('reconcile')" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition">
+                Pay Reconciliation
+            </button>
+        </div>
+
+        <!-- TAB 1: Shift History Table -->
+        <section id="view-shifts" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold">Logged Shifts</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Track individual shifts, breaks, penalty rates, and payment status.</p>
+                </div>
+                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">
+                    <i data-lucide="git-compare" class="w-3.5 h-3.5"></i>
+                    Log Pay Period / Reconcile Group
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                            <th class="px-4 py-3.5">Date & Employer</th>
+                            <th class="px-4 py-3.5">Shift Time</th>
+                            <th class="px-4 py-3.5">Hours (Net)</th>
+                            <th class="px-4 py-3.5">Rate & Mult.</th>
+                            <th class="px-4 py-3.5">Est. Gross / Net</th>
+                            <th class="px-4 py-3.5">Status</th>
+                            <th class="px-4 py-3.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shiftsTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="shiftsEmptyState" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                    <i data-lucide="calendar-plus" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-semibold">No shifts found</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">Add your first shift or adjust your filters above.</p>
+                <button onclick="openShiftModal()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Shift
+                </button>
+            </div>
+        </section>
+
+        <!-- TAB 2: Pay Reconciliation Log -->
+        <section id="view-reconcile" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold">Pay Period Reconciliation</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Compare estimated pay against your actual bank deposit to spot missing money.</p>
+                </div>
+                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    New Pay Reconciliation
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                            <th class="px-4 py-3.5">Pay Period / Note</th>
+                            <th class="px-4 py-3.5">Employer</th>
+                            <th class="px-4 py-3.5">Est. Gross</th>
+                            <th class="px-4 py-3.5">Est. Tax</th>
+                            <th class="px-4 py-3.5">Est. Net</th>
+                            <th class="px-4 py-3.5">Actual Paid</th>
+                            <th class="px-4 py-3.5">Difference</th>
+                            <th class="px-4 py-3.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reconcileTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="reconcileEmptyState" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                    <i data-lucide="file-check-2" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-semibold">No pay reconciliations yet</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">Record your payslip / bank deposit against your shifts to verify you were paid correctly.</p>
+                <button onclick="openBatchReconcileModal()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Log Pay Period
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL: Add / Edit Shift -->
+    <div id="shiftModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="modal-enter bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg my-auto overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 id="shiftModalTitle" class="text-base font-bold">Add New Shift</h3>
+                <button onclick="closeShiftModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="shiftForm" onsubmit="saveShift(event)" class="p-6 space-y-4">
+                <input type="hidden" id="shiftId">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Date *</label>
+                        <input type="date" id="shiftDate" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Employer / Job *</label>
+                        <input type="text" id="shiftEmployer" list="employerSuggestions" placeholder="e.g. Joni Chullora" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <datalist id="employerSuggestions">
+                            <option value="Joni Chullora">
+                            <option value="Stanmore Pub">
+                            <option value="Nicholas Seafood">
+                        </datalist>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Start Time *</label>
+                        <input type="time" id="shiftStart" required oninput="updateShiftPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">End Time *</label>
+                        <input type="time" id="shiftEnd" required oninput="updateShiftPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Break (mins)</label>
+                        <input type="number" id="shiftBreak" min="0" value="30" oninput="updateShiftPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <label class="inline-flex items-center gap-1.5 mt-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="shiftBreakUnpaid" checked onchange="updateShiftPreview()" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-[11px] font-medium text-slate-600 dark:text-slate-400">Unpaid break</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Hourly Rate ($ AUD) *</label>
+                        <input type="number" id="shiftRate" step="0.01" min="0" required placeholder="25.00" oninput="updateShiftPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Penalty / Loading</label>
+                        <select id="shiftMultiplier" onchange="updateShiftPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="1.0">1.0x — Base Rate</option>
+                            <option value="1.25">1.25x — Casual / Saturday</option>
+                            <option value="1.5">1.5x — Sunday / Overtime</option>
+                            <option value="1.75">1.75x — Late Night / Special</option>
+                            <option value="2.0">2.0x — Public Holiday</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Notes (optional)</label>
+                    <input type="text" id="shiftNotes" placeholder="e.g. Covering evening bar shift, manager approved OT" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Live Calculation Preview Box -->
+                <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-4 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+                    <div>
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Net Hours Worked</div>
+                        <div id="previewHours" class="text-lg font-bold text-slate-900 dark:text-white">0.00 hrs</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Est. Gross / Est. Net</div>
+                        <div id="previewPay" class="text-lg font-bold text-indigo-600 dark:text-indigo-400">$0.00 / $0.00</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeShiftModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm">Save Shift</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Log Pay Period / Reconcile Group -->
+    <div id="reconcileModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="modal-enter bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg my-auto overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="text-base font-bold">Pay Reconciliation (Est. vs Actual)</h3>
+                <button onclick="closeReconcileModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="reconcileForm" onsubmit="saveReconciliation(event)" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Pay Period Label *</label>
+                        <input type="text" id="recLabel" required placeholder="e.g. Dec 15 – Dec 28" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Employer *</label>
+                        <input type="text" id="recEmployer" list="employerSuggestions" required placeholder="e.g. Stanmore Pub" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Estimated Gross ($) *</label>
+                        <input type="number" id="recGross" step="0.01" min="0" required oninput="updateRecPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Est. Tax/Withholding (%)</label>
+                        <input type="number" id="recTaxPct" step="0.5" min="0" max="60" oninput="updateRecPreview()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Actual Pay Received in Bank ($) *</label>
+                    <input type="number" id="recActual" step="0.01" min="0" required oninput="updateRecPreview()" placeholder="0.00" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Notes / Payslip Reference</label>
+                    <input type="text" id="recNotes" placeholder="e.g. Missing 2 hrs Sunday penalty" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Live Discrepancy Preview -->
+                <div id="recPreviewBox" class="rounded-xl p-4 border bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700">
+                    <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                        <span>Estimated Net Pay (after tax):</span>
+                        <span id="recPreviewEstNet" class="font-semibold text-slate-900 dark:text-white">$0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-slate-700">
+                        <span class="text-xs font-semibold uppercase tracking-wider">Difference / Discrepancy:</span>
+                        <span id="recPreviewDiff" class="text-base font-extrabold">$0.00</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeReconcileModal()" class="px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm">Save Reconciliation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Quick Verify Single Shift -->
+    <div id="verifyShiftModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-enter bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="text-sm font-bold">Verify Shift Payment</h3>
+                <button onclick="closeVerifyModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="verifyShiftForm" onsubmit="confirmVerifyShift(event)" class="p-5 space-y-4">
+                <input type="hidden" id="verifyShiftId">
+                <div class="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl">
+                    <div class="font-semibold text-slate-900 dark:text-white mb-1" id="verifyShiftDesc"></div>
+                    <div>Est. Net Pay: <span id="verifyShiftEstNet" class="font-bold text-indigo-600 dark:text-indigo-400"></span></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Actual Pay Received for this Shift ($)</label>
+                    <input type="number" id="verifyActualInput" step="0.01" min="0" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeVerifyModal()" class="px-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700">Cancel</button>
+                    <button type="submit" class="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition">Mark Verified</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Google Sheets Sync -->
+    <div id="syncModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="modal-enter bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg my-auto overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400">
+                        <i data-lucide="sheet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold leading-tight">Google Sheets Sync</h3>
+                        <p id="syncStatusText" class="text-[11px] text-slate-500 dark:text-slate-400">Local-only mode (not connected)</p>
+                    </div>
+                </div>
+                <button onclick="closeSyncModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5">
+                <!-- URL Input -->
+                <div>
+                    <label for="syncUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Google Apps Script Web App URL</label>
+                    <input type="url" id="syncUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">Stored locally in this browser under <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">shiftguard_sync_url</code>.</p>
+                </div>
+
+                <!-- Auto-sync Toggle -->
+                <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80">
+                    <div>
+                        <div class="text-sm font-semibold">Auto-sync on save / delete</div>
+                        <div class="text-xs text-slate-500 dark:text-slate-400">Automatically push changes when URL is set</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="autoSyncToggle" class="sr-only peer" checked onchange="toggleAutoSync(this.checked)">
+                        <div class="w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </label>
+                </div>
+
+                <!-- Primary Save / Disconnect -->
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="saveSyncUrl()" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        Save URL
+                    </button>
+                    <button type="button" onclick="testSyncConnection()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                        <i data-lucide="wifi" class="w-4 h-4"></i>
+                        Test Connection
+                    </button>
+                </div>
+
+                <!-- Manual Push / Pull Actions -->
+                <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5">Manual Sync Actions</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button" onclick="pushAllToSheet()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm">
+                            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                            Push All to Sheet
+                        </button>
+                        <button type="button" onclick="pullFromSheet()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">
+                            <i data-lucide="download-cloud" class="w-4 h-4"></i>
+                            Pull from Sheet
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" onclick="disconnectSync()" class="text-xs font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400">Clear / Disconnect URL</button>
+                    <button type="button" onclick="closeSyncModal()" class="px-4 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // STATE & STORAGE
+        // ==========================================
+        const STORAGE_KEY_SHIFTS = 'shiftguard_shifts_v1';
+        const STORAGE_KEY_RECS = 'shiftguard_reconciliations_v1';
+        const STORAGE_KEY_SETTINGS = 'shiftguard_settings_v1';
+        const STORAGE_KEY_SYNC_URL = 'shiftguard_sync_url';
+        const STORAGE_KEY_AUTO_SYNC = 'shiftguard_auto_sync';
+
+        let shifts = [];
+        let reconciliations = [];
+        let settings = { defaultTaxPct: 15, theme: 'light' };
+        let syncUrl = '';
+        let autoSync = true;
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shifts));
+                localStorage.setItem(STORAGE_KEY_RECS, JSON.stringify(reconciliations));
+                localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+            } catch (e) {
+                console.error('Error saving localStorage:', e);
+            }
+        }
+
+        function updateDefaultTax(val) {
+            settings.defaultTaxPct = Math.max(0, Math.min(60, Number(val) || 0));
+            saveData();
+            renderAll();
+            showToast(`Est. tax rate set to ${settings.defaultTaxPct}%`);
+        }
+
+        function calcHours(start, end, breakMins, breakUnpaid = true) {
+            if (!start || !end) return 0;
+            const [sh, sm] = start.split(':').map(Number);
+            const [eh, em] = end.split(':').map(Number);
+            let startMins = sh * 60 + sm;
+            let endMins = eh * 60 + em;
+            if (endMins < startMins) endMins += 24 * 60; // overnight shift
+            const deductMins = breakUnpaid ? (Number(breakMins) || 0) : 0;
+            const netMins = Math.max(0, endMins - startMins - deductMins);
+            return netMins / 60;
+        }
+
+        function calcShiftFinancials(shift) {
+            const isUnpaid = shift.breakUnpaid !== false;
+            const hours = calcHours(shift.start, shift.end, shift.breakMins, isUnpaid);
+            const effectiveRate = Number(shift.rate) * Number(shift.multiplier);
+            const estGross = hours * effectiveRate;
+            const taxPct = Number(settings.defaultTaxPct) || 0;
+            const estTax = estGross * (taxPct / 100);
+            const estNet = estGross - estTax;
+            return { hours, effectiveRate, estGross, estTax, estNet };
+        }
+
+        function formatMoney(amount) {
+            const sign = amount < 0 ? '-' : '';
+            return `${sign}$${Math.abs(amount).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        // ==========================================
+        // FILTERS & RENDERING
+        // ==========================================
+        function getFilteredShifts() {
+            const timeframe = document.getElementById('timeframeFilter').value;
+            const employer = document.getElementById('employerFilter').value;
+            const status = document.getElementById('statusFilter').value;
+
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            return shifts.filter(s => {
+                // Employer filter
+                if (employer !== 'all' && s.employer !== employer) return false;
+
+                // Status filter
+                if (status !== 'all') {
+                    const fin = calcShiftFinancials(s);
+                    const isDiscrepancy = s.actualPaid !== null && (s.actualPaid - fin.estNet) < -0.05;
+                    if (status === 'pending' && s.status !== 'pending') return false;
+                    if (status === 'verified' && s.status !== 'verified') return false;
+                    if (status === 'discrepancy' && !isDiscrepancy) return false;
+                }
+
+                // Timeframe filter
+                if (timeframe !== 'all') {
+                    const shiftDate = new Date(s.date + 'T00:00:00');
+                    if (timeframe === 'last_7') {
+                        const cutoff = new Date(today.getTime() - 7 * 86400000);
+                        if (shiftDate < cutoff) return false;
+                    } else if (timeframe === 'last_14') {
+                        const cutoff = new Date(today.getTime() - 14 * 86400000);
+                        if (shiftDate < cutoff) return false;
+                    } else if (timeframe === 'this_month') {
+                        if (shiftDate.getMonth() !== today.getMonth() || shiftDate.getFullYear() !== today.getFullYear()) return false;
+                    } else if (timeframe === 'last_month') {
+                        const lm = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+                        if (shiftDate.getMonth() !== lm.getMonth() || shiftDate.getFullYear() !== lm.getFullYear()) return false;
+                    }
+                }
+                return true;
+            }).sort((a, b) => new Date(b.date) - new Date(a.date));
+        }
+
+        function updateEmployerDropdown() {
+            const select = document.getElementById('employerFilter');
+            const currentVal = select.value;
+            const employers = [...new Set(shifts.map(s => s.employer).filter(Boolean))].sort();
+            select.innerHTML = '<option value="all">All Employers</option>';
+            employers.forEach(emp => {
+                const opt = document.createElement('option');
+                opt.value = emp;
+                opt.textContent = emp;
+                select.appendChild(opt);
+            });
+            if (employers.includes(currentVal)) select.value = currentVal;
+        }
+
+        function renderAll() {
+            updateEmployerDropdown();
+            const filtered = getFilteredShifts();
+
+            // 1. Update Dashboard KPIs
+            let totalHours = 0;
+            let totalEstGross = 0;
+            let totalEstNet = 0;
+            let totalActual = 0;
+            let verifiedCount = 0;
+            let totalDiff = 0;
+
+            filtered.forEach(s => {
+                const fin = calcShiftFinancials(s);
+                totalHours += fin.hours;
+                totalEstGross += fin.estGross;
+                totalEstNet += fin.estNet;
+                if (s.status === 'verified' && s.actualPaid !== null) {
+                    totalActual += Number(s.actualPaid);
+                    totalDiff += (Number(s.actualPaid) - fin.estNet);
+                    verifiedCount++;
+                }
+            });
+
+            document.getElementById('kpi-hours').textContent = `${totalHours.toFixed(2)} hrs`;
+            document.getElementById('kpi-shifts-count').textContent = `Across ${filtered.length} shift${filtered.length === 1 ? '' : 's'}`;
+            document.getElementById('kpi-est-net').textContent = formatMoney(totalEstNet);
+            document.getElementById('kpi-est-gross').textContent = `Gross: ${formatMoney(totalEstGross)} (${settings.defaultTaxPct}% tax)`;
+            document.getElementById('kpi-actual').textContent = formatMoney(totalActual);
+            document.getElementById('kpi-verified-count').textContent = `${verifiedCount} shift${verifiedCount === 1 ? '' : 's'} verified`;
+
+            const diffEl = document.getElementById('kpi-diff');
+            const diffLabel = document.getElementById('kpi-diff-label');
+            const diffCard = document.getElementById('kpi-diff-card');
+            const diffIconWrap = document.getElementById('kpi-diff-icon-wrap');
+
+            diffEl.textContent = (totalDiff > 0 ? '+' : '') + formatMoney(totalDiff);
+            if (totalDiff < -0.05) {
+                diffEl.className = 'text-2xl sm:text-3xl font-extrabold tracking-tight text-rose-600 dark:text-rose-400';
+                diffLabel.textContent = `Underpaid by ${formatMoney(Math.abs(totalDiff))}`;
+                diffLabel.className = 'text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5';
+                diffCard.className = 'bg-rose-50/60 dark:bg-rose-950/30 rounded-2xl p-5 border border-rose-200 dark:border-rose-800/70 shadow-sm';
+                diffIconWrap.className = 'p-2 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400';
+            } else if (totalDiff > 0.05) {
+                diffEl.className = 'text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400';
+                diffLabel.textContent = `Overpaid by ${formatMoney(totalDiff)}`;
+                diffLabel.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-1.5';
+                diffCard.className = 'bg-emerald-50/60 dark:bg-emerald-950/30 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800/70 shadow-sm';
+                diffIconWrap.className = 'p-2 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400';
+            } else {
+                diffEl.className = 'text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white';
+                diffLabel.textContent = verifiedCount > 0 ? 'All verified shifts match' : 'No verified shifts yet';
+                diffLabel.className = 'text-xs text-slate-500 dark:text-slate-400 mt-1.5';
+                diffCard.className = 'bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm';
+                diffIconWrap.className = 'p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+            }
+
+            // 2. Render Shift Table
+            const tbody = document.getElementById('shiftsTableBody');
+            const emptyState = document.getElementById('shiftsEmptyState');
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                filtered.forEach(s => {
+                    const fin = calcShiftFinancials(s);
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition';
+
+                    let statusBadge = '';
+                    if (s.status === 'pending') {
+                        statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Pending</span>`;
+                    } else {
+                        const diff = (Number(s.actualPaid) || 0) - fin.estNet;
+                        if (diff < -0.05) {
+                            statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">Underpaid ${formatMoney(Math.abs(diff))}</span>`;
+                        } else {
+                            statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Verified (${formatMoney(s.actualPaid)})</span>`;
+                        }
+                    }
+
+                    const dateFmt = new Date(s.date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+
+                    tr.innerHTML = `
+                        <td class="px-4 py-3.5">
+                            <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(s.employer)}</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">${dateFmt}${s.notes ? ' • ' + escapeHtml(s.notes) : ''}</div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">
+                            <div class="font-medium">${s.start} – ${s.end}</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">${s.breakMins}m ${s.breakUnpaid === false ? 'paid' : 'unpaid'} break</div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap font-bold text-slate-900 dark:text-white">${fin.hours.toFixed(2)}h</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">
+                            <div class="font-medium">${formatMoney(s.rate)}/hr</div>
+                            <div class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">${s.multiplier}x (${formatMoney(fin.effectiveRate)}/hr)</div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">
+                            <div class="font-bold text-slate-900 dark:text-white">${formatMoney(fin.estNet)} <span class="text-[11px] font-normal text-slate-400">net</span></div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">${formatMoney(fin.estGross)} gross</div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">${statusBadge}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-right">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openVerifyModal('${s.id}')" title="Mark Paid / Verify" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition">
+                                    <i data-lucide="check-circle" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="editShift('${s.id}')" title="Edit Shift" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteShift('${s.id}')" title="Delete Shift" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // 3. Render Reconciliation Table
+            renderReconciliations();
+            lucide.createIcons();
+        }
+
+        function renderReconciliations() {
+            const tbody = document.getElementById('reconcileTableBody');
+            const emptyState = document.getElementById('reconcileEmptyState');
+            tbody.innerHTML = '';
+
+            if (reconciliations.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                reconciliations.forEach(r => {
+                    const estTax = r.estGross * (r.taxPct / 100);
+                    const estNet = r.estGross - estTax;
+                    const diff = r.actualPaid - estNet;
+
+                    let diffBadge = '';
+                    if (diff < -0.05) {
+                        diffBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">-${formatMoney(Math.abs(diff))}</span>`;
+                    } else if (diff > 0.05) {
+                        diffBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">+${formatMoney(diff)}</span>`;
+                    } else {
+                        diffBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Matched ✓</span>`;
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition';
+                    tr.innerHTML = `
+                        <td class="px-4 py-3.5">
+                            <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(r.label)}</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">${r.date || ''}${r.notes ? ' • ' + escapeHtml(r.notes) : ''}</div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">${escapeHtml(r.employer)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">${formatMoney(r.estGross)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-slate-500 dark:text-slate-400">${formatMoney(estTax)} (${r.taxPct}%)</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap font-semibold">${formatMoney(estNet)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap font-bold">${formatMoney(r.actualPaid)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">${diffBadge}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-right">
+                            <button onclick="deleteReconciliation('${r.id}')" title="Delete Record" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        function loadData() {
+            try {
+                const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
+                const savedRecs = localStorage.getItem(STORAGE_KEY_RECS);
+                const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+
+                if (savedShifts) {
+                    shifts = JSON.parse(savedShifts);
+                }
+                if (savedSettings) {
+                    settings = { ...settings, ...JSON.parse(savedSettings) };
+                }
+                if (savedRecs) {
+                    reconciliations = JSON.parse(savedRecs);
+                }
+
+                syncUrl = localStorage.getItem(STORAGE_KEY_SYNC_URL) || '';
+                const savedAutoSync = localStorage.getItem(STORAGE_KEY_AUTO_SYNC);
+                autoSync = savedAutoSync === null ? true : savedAutoSync === 'true';
+            } catch (e) {
+                console.error('Error loading localStorage:', e);
+            }
+
+            // Apply theme & tax setting
+            document.getElementById('defaultTaxInput').value = settings.defaultTaxPct;
+            updateSyncIndicator();
+            if (settings.theme === 'dark') {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        // ==========================================
+        // SHIFT CRUD
+        // ==========================================
+        function openShiftModal() {
+            document.getElementById('shiftForm').reset();
+            document.getElementById('shiftId').value = '';
+            document.getElementById('shiftModalTitle').textContent = 'Add New Shift';
+            document.getElementById('shiftDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('shiftStart').value = '09:00';
+            document.getElementById('shiftEnd').value = '17:00';
+            document.getElementById('shiftBreak').value = '30';
+            document.getElementById('shiftBreakUnpaid').checked = true;
+            document.getElementById('shiftMultiplier').value = '1.0';
+            updateShiftPreview();
+            document.getElementById('shiftModal').classList.remove('hidden');
+        }
+
+        function closeShiftModal() {
+            document.getElementById('shiftModal').classList.add('hidden');
+        }
+
+        function updateShiftPreview() {
+            const start = document.getElementById('shiftStart').value;
+            const end = document.getElementById('shiftEnd').value;
+            const breakMins = document.getElementById('shiftBreak').value;
+            const breakUnpaid = document.getElementById('shiftBreakUnpaid').checked;
+            const rate = Number(document.getElementById('shiftRate').value) || 0;
+            const mult = Number(document.getElementById('shiftMultiplier').value) || 1;
+
+            const hours = calcHours(start, end, breakMins, breakUnpaid);
+            const gross = hours * rate * mult;
+            const net = gross * (1 - (settings.defaultTaxPct / 100));
+
+            document.getElementById('previewHours').textContent = `${hours.toFixed(2)} hrs`;
+            document.getElementById('previewPay').textContent = `${formatMoney(gross)} / ${formatMoney(net)}`;
+        }
+
+        function saveShift(e) {
+            e.preventDefault();
+            const id = document.getElementById('shiftId').value;
+            const shiftObj = {
+                id: id || 'shift-' + Date.now(),
+                date: document.getElementById('shiftDate').value,
+                employer: document.getElementById('shiftEmployer').value.trim(),
+                start: document.getElementById('shiftStart').value,
+                end: document.getElementById('shiftEnd').value,
+                breakMins: Number(document.getElementById('shiftBreak').value) || 0,
+                breakUnpaid: document.getElementById('shiftBreakUnpaid').checked,
+                rate: Number(document.getElementById('shiftRate').value) || 0,
+                multiplier: Number(document.getElementById('shiftMultiplier').value) || 1.0,
+                notes: document.getElementById('shiftNotes').value.trim(),
+                status: 'pending',
+                actualPaid: null
+            };
+
+            if (id) {
+                const idx = shifts.findIndex(s => s.id === id);
+                if (idx !== -1) {
+                    shiftObj.status = shifts[idx].status;
+                    shiftObj.actualPaid = shifts[idx].actualPaid;
+                    shifts[idx] = shiftObj;
+                }
+                showToast('Shift updated');
+            } else {
+                shifts.push(shiftObj);
+                showToast('Shift added');
+            }
+
+            saveData();
+            closeShiftModal();
+            renderAll();
+            if (autoSync && syncUrl) {
+                pushAllToSheet(true);
+            }
+        }
+
+        function editShift(id) {
+            const s = shifts.find(x => x.id === id);
+            if (!s) return;
+            document.getElementById('shiftId').value = s.id;
+            document.getElementById('shiftModalTitle').textContent = 'Edit Shift';
+            document.getElementById('shiftDate').value = s.date;
+            document.getElementById('shiftEmployer').value = s.employer;
+            document.getElementById('shiftStart').value = s.start;
+            document.getElementById('shiftEnd').value = s.end;
+            document.getElementById('shiftBreak').value = s.breakMins;
+            document.getElementById('shiftBreakUnpaid').checked = s.breakUnpaid !== false;
+            document.getElementById('shiftRate').value = s.rate;
+            document.getElementById('shiftMultiplier').value = String(s.multiplier);
+            document.getElementById('shiftNotes').value = s.notes || '';
+            updateShiftPreview();
+            document.getElementById('shiftModal').classList.remove('hidden');
+        }
+
+        function openBatchReconcileModal() {
+            document.getElementById('reconcileForm').reset();
+            document.getElementById('recTaxPct').value = settings.defaultTaxPct;
+            updateRecPreview();
+            document.getElementById('reconcileModal').classList.remove('hidden');
+        }
+
+        function closeReconcileModal() {
+            document.getElementById('reconcileModal').classList.add('hidden');
+        }
+
+        function updateRecPreview() {
+            const gross = Number(document.getElementById('recGross').value) || 0;
+            const taxPct = Number(document.getElementById('recTaxPct').value) || 0;
+            const actual = Number(document.getElementById('recActual').value) || 0;
+            const estNet = gross * (1 - taxPct / 100);
+            const diff = actual - estNet;
+
+            document.getElementById('recPreviewEstNet').textContent = formatMoney(estNet);
+            const diffEl = document.getElementById('recPreviewDiff');
+            diffEl.textContent = (diff > 0 ? '+' : '') + formatMoney(diff);
+            if (diff < -0.05) {
+                diffEl.className = 'text-base font-extrabold text-rose-600 dark:text-rose-400';
+            } else if (diff > 0.05) {
+                diffEl.className = 'text-base font-extrabold text-emerald-600 dark:text-emerald-400';
+            } else {
+                diffEl.className = 'text-base font-extrabold text-slate-900 dark:text-white';
+            }
+        }
+        function switchTab(tab) {
+            const shiftsView = document.getElementById('view-shifts');
+            const recView = document.getElementById('view-reconcile');
+            const tabShifts = document.getElementById('tab-shifts');
+            const tabRec = document.getElementById('tab-reconcile');
+
+            if (tab === 'shifts') {
+                shiftsView.classList.remove('hidden');
+                recView.classList.add('hidden');
+                tabShifts.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 transition';
+                tabRec.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition';
+            } else {
+                shiftsView.classList.add('hidden');
+                recView.classList.remove('hidden');
+                tabRec.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 transition';
+                tabShifts.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition';
+            }
+        }
+
+        function deleteShift(id) {
+            shifts = shifts.filter(s => s.id !== id);
+            saveData();
+            renderAll();
+            showToast('Shift deleted');
+            if (autoSync && syncUrl) {
+                pushAllToSheet(true);
+            }
+        }
+
+        function openVerifyModal(id) {
+            const s = shifts.find(x => x.id === id);
+            if (!s) return;
+            const fin = calcShiftFinancials(s);
+            document.getElementById('verifyShiftId').value = s.id;
+            document.getElementById('verifyShiftDesc').textContent = `${s.employer} — ${s.date} (${fin.hours.toFixed(2)} hrs)`;
+            document.getElementById('verifyShiftEstNet').textContent = formatMoney(fin.estNet);
+            document.getElementById('verifyActualInput').value = s.actualPaid !== null ? s.actualPaid : fin.estNet.toFixed(2);
+            document.getElementById('verifyShiftModal').classList.remove('hidden');
+        }
+
+        function closeVerifyModal() {
+            document.getElementById('verifyShiftModal').classList.add('hidden');
+        }
+
+        function confirmVerifyShift(e) {
+            e.preventDefault();
+            const id = document.getElementById('verifyShiftId').value;
+            const actual = Number(document.getElementById('verifyActualInput').value);
+            const idx = shifts.findIndex(s => s.id === id);
+            if (idx !== -1) {
+                shifts[idx].status = 'verified';
+                shifts[idx].actualPaid = isNaN(actual) ? 0 : actual;
+                saveData();
+                renderAll();
+                showToast('Shift payment verified');
+                if (autoSync && syncUrl) {
+                    pushAllToSheet(true);
+                }
+            }
+            closeVerifyModal();
+        }
+
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            settings.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+            saveData();
+        }
+
+        function triggerImportCSV() {
+            document.getElementById('csvImportInput').click();
+        }
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            result.push(current);
+            return result;
+        }
+
+        function importFromCSV(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const text = String(e.target.result || '');
+                    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                    if (lines.length < 2) {
+                        showToast('CSV file has no shift rows');
+                        return;
+                    }
+                    let importedCount = 0;
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = parseCSVLine(lines[i]);
+                        if (cols.length < 7) continue;
+                        const actualVal = cols[11] !== undefined && cols[11] !== '' ? Number(cols[11]) : null;
+                        shifts.push({
+                            id: 'shift-' + Date.now() + '-' + i,
+                            date: (cols[0] || '').trim(),
+                            employer: (cols[1] || '').trim(),
+                            start: (cols[2] || '09:00').trim(),
+                            end: (cols[3] || '17:00').trim(),
+                            breakMins: Number(cols[4]) || 0,
+                            rate: Number(cols[6]) || 0,
+                            multiplier: Number(cols[7]) || 1.0,
+                            status: (cols[10] || 'pending').trim() === 'verified' ? 'verified' : 'pending',
+                            actualPaid: isNaN(actualVal) ? null : actualVal,
+                            notes: (cols[13] || '').trim()
+                        });
+                        importedCount++;
+                    }
+                    saveData();
+                    renderAll();
+                    showToast(`Imported ${importedCount} shift${importedCount === 1 ? '' : 's'} from CSV`);
+                    if (autoSync && syncUrl) {
+                        pushAllToSheet(true);
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Failed to import CSV file');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function exportToCSV() {
+            const headers = ['Date', 'Employer', 'Start', 'End', 'Break (mins)', 'Net Hours', 'Base Rate', 'Multiplier', 'Est. Gross', 'Est. Net', 'Status', 'Actual Paid', 'Discrepancy', 'Notes'];
+            const rows = shifts.map(s => {
+                const fin = calcShiftFinancials(s);
+                const actual = s.actualPaid !== null ? s.actualPaid : '';
+                const diff = s.actualPaid !== null ? (s.actualPaid - fin.estNet).toFixed(2) : '';
+                return [
+                    s.date,
+                    `"${(s.employer || '').replace(/"/g, '""')}"`,
+                    s.start,
+                    s.end,
+                    s.breakMins,
+                    fin.hours.toFixed(2),
+                    s.rate.toFixed(2),
+                    s.multiplier,
+                    fin.estGross.toFixed(2),
+                    fin.estNet.toFixed(2),
+                    s.status,
+                    actual,
+                    diff,
+                    `"${(s.notes || '').replace(/"/g, '""')}"`
+                ].join(',');
+            });
+
+            const csv = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `work-hours-pay-backup-${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV backup exported');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        // ==========================================
+        // GOOGLE SHEETS SYNC (Apps Script Web App)
+        // ==========================================
+        function updateSyncIndicator() {
+            const dot = document.getElementById('syncHeaderDot');
+            const statusText = document.getElementById('syncStatusText');
+            if (syncUrl && syncUrl.trim().startsWith('http')) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]';
+                if (statusText) statusText.textContent = autoSync ? 'Connected • Auto-sync ON' : 'Connected • Manual sync';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                if (statusText) statusText.textContent = 'Local-only mode (not connected)';
+            }
+        }
+
+        function openSyncModal() {
+            document.getElementById('syncUrlInput').value = syncUrl;
+            document.getElementById('autoSyncToggle').checked = autoSync;
+            updateSyncIndicator();
+            document.getElementById('syncModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeSyncModal() {
+            document.getElementById('syncModal').classList.add('hidden');
+        }
+
+        function toggleAutoSync(checked) {
+            autoSync = checked;
+            localStorage.setItem(STORAGE_KEY_AUTO_SYNC, String(autoSync));
+            updateSyncIndicator();
+        }
+
+        function saveSyncUrl() {
+            const val = document.getElementById('syncUrlInput').value.trim();
+            if (val && !val.startsWith('https://')) {
+                showToast('URL must start with https://');
+                return;
+            }
+            syncUrl = val;
+            localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+            updateSyncIndicator();
+            showToast(syncUrl ? 'Google Sheets URL saved' : 'Sync URL cleared');
+        }
+
+        function disconnectSync() {
+            syncUrl = '';
+            document.getElementById('syncUrlInput').value = '';
+            localStorage.removeItem(STORAGE_KEY_SYNC_URL);
+            updateSyncIndicator();
+            showToast('Disconnected — using local storage only');
+        }
+
+        async function testSyncConnection() {
+            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
+            if (!url) {
+                showToast('Paste your Web App URL first');
+                return;
+            }
+            try {
+                showToast('Testing connection...');
+                const sep = url.includes('?') ? '&' : '?';
+                const res = await fetch(`${url}${sep}action=ping`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.ok) {
+                    syncUrl = url;
+                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                    updateSyncIndicator();
+                    showToast('Connected to Google Sheet ✓');
+                } else {
+                    showToast(data.error || 'Unexpected response from Sheet');
+                }
+            } catch (err) {
+                console.warn('Sync test failed:', err.message || err);
+                showToast('Connection blocked — open in Safari & check "Anyone" access');
+            }
+        }
+
+        async function pushAllToSheet(silent = false) {
+            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
+            if (!url) {
+                if (!silent) showToast('Paste and save your Web App URL first');
+                return;
+            }
+            try {
+                if (!silent) showToast('Syncing to Google Sheet...');
+                const payload = { action: 'syncAll', shifts: shifts };
+                // Use text/plain to avoid CORS preflight failures on Google Apps Script redirects
+                const res = await fetch(url, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.ok) {
+                    syncUrl = url;
+                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                    updateSyncIndicator();
+                    showToast(`Synced to Google Sheet (${data.count ?? shifts.length} shifts)`);
+                } else {
+                    showToast('Sync error: ' + (data.error || 'Unknown'));
+                }
+            } catch (err) {
+                console.warn('Sync push failed:', err.message || err);
+                if (!silent) showToast('Sync blocked — check deployment access ("Anyone")');
+            }
+        }
+
+        async function pullFromSheet() {
+            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
+            if (!url) {
+                showToast('Paste and save your Web App URL first');
+                return;
+            }
+            try {
+                showToast('Loading shifts from Google Sheet...');
+                const sep = url.includes('?') ? '&' : '?';
+                const res = await fetch(`${url}${sep}action=list`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.ok && Array.isArray(data.shifts)) {
+                    shifts = data.shifts.map(s => ({
+                        id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+                        date: String(s.date || '').split('T')[0],
+                        employer: String(s.employer || ''),
+                        start: String(s.start || '09:00'),
+                        end: String(s.end || '17:00'),
+                        breakMins: Number(s.breakMins) || 0,
+                        rate: Number(s.rate) || 0,
+                        multiplier: Number(s.multiplier) || 1.0,
+                        notes: String(s.notes || ''),
+                        status: s.status === 'verified' ? 'verified' : 'pending',
+                        actualPaid: (s.actualPaid === '' || s.actualPaid === null || s.actualPaid === undefined) ? null : Number(s.actualPaid)
+                    }));
+                    saveData();
+                    renderAll();
+                    syncUrl = url;
+                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                    updateSyncIndicator();
+                    showToast(`Loaded ${shifts.length} shifts from Google Sheet`);
+                } else {
+                    showToast('Load failed: ' + (data.error || 'Invalid data'));
+                }
+            } catch (err) {
+                console.warn('Sync pull failed:', err.message || err);
+                showToast('Pull blocked — open in Safari & check "Anyone" access');
+            }
+        }
+
+        async function pushAllToSheet(silent = false) {
+            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
+            if (!url) {
+                if (!silent) showToast('Paste and save your Web App URL first');
+                return;
+            }
+            try {
+                if (!silent) showToast('Syncing to Google Sheet...');
+                const payload = { action: 'syncAll', shifts: shifts };
+                // Use text/plain to avoid CORS preflight failures on Google Apps Script redirects
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.ok) {
+                    syncUrl = url;
+                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                    updateSyncIndicator();
+                    showToast(`Synced to Google Sheet (${data.count ?? shifts.length} shifts)`);
+                } else {
+                    showToast('Sync error: ' + (data.error || 'Unknown'));
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to sync to Google Sheet');
+            }
+        }
+
+        async function pullFromSheet() {
+            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
+            if (!url) {
+                showToast('Paste and save your Web App URL first');
+                return;
+            }
+            try {
+                showToast('Loading shifts from Google Sheet...');
+                const sep = url.includes('?') ? '&' : '?';
+                const res = await fetch(`${url}${sep}action=list`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.ok && Array.isArray(data.shifts)) {
+                    shifts = data.shifts.map(s => ({
+                        id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+                        date: String(s.date || '').split('T')[0],
+                        employer: String(s.employer || ''),
+                        start: String(s.start || '09:00'),
+                        end: String(s.end || '17:00'),
+                        breakMins: Number(s.breakMins) || 0,
+                        rate: Number(s.rate) || 0,
+                        multiplier: Number(s.multiplier) || 1.0,
+                        notes: String(s.notes || ''),
+                        status: s.status === 'verified' ? 'verified' : 'pending',
+                        actualPaid: (s.actualPaid === '' || s.actualPaid === null || s.actualPaid === undefined) ? null : Number(s.actualPaid)
+                    }));
+                    saveData();
+                    renderAll();
+                    syncUrl = url;
+                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                    updateSyncIndicator();
+                    showToast(`Loaded ${shifts.length} shifts from Google Sheet`);
+                } else {
+                    showToast('Load failed: ' + (data.error || 'Invalid data'));
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to pull from Google Sheet');
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        // Init
+        window.onload = function () {
+            loadData();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
