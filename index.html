@@ -1228,6 +1228,37 @@
             showToast('Disconnected — using local storage only');
         }
 
+        // JSONP helper to bypass Safari CORS redirect blocks on Google Apps Script
+        function jsonpRequest(url) {
+            return new Promise((resolve, reject) => {
+                const cbName = 'shiftguard_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const script = document.createElement('script');
+                const timeout = setTimeout(() => {
+                    cleanup();
+                    reject(new Error('Request timed out'));
+                }, 12000);
+
+                function cleanup() {
+                    clearTimeout(timeout);
+                    delete window[cbName];
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                }
+
+                window[cbName] = function (data) {
+                    cleanup();
+                    resolve(data);
+                };
+
+                const sep = url.includes('?') ? '&' : '?';
+                script.src = `${url}${sep}callback=${cbName}`;
+                script.onerror = function () {
+                    cleanup();
+                    reject(new Error('Script load failed'));
+                };
+                document.body.appendChild(script);
+            });
+        }
+
         async function testSyncConnection() {
             const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
             if (!url) {
@@ -1237,23 +1268,18 @@
             try {
                 showToast('Testing connection...');
                 const sep = url.includes('?') ? '&' : '?';
-                const res = await fetch(`${url}${sep}action=ping`, {
-                    method: 'GET',
-                    redirect: 'follow'
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (data.ok) {
+                const data = await jsonpRequest(`${url}${sep}action=ping`);
+                if (data && data.ok) {
                     syncUrl = url;
                     localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
                     updateSyncIndicator();
                     showToast('Connected to Google Sheet ✓');
                 } else {
-                    showToast(data.error || 'Unexpected response from Sheet');
+                    showToast((data && data.error) || 'Unexpected response from Sheet');
                 }
             } catch (err) {
                 console.warn('Sync test failed:', err.message || err);
-                showToast('Connection blocked — open in Safari & check "Anyone" access');
+                showToast('Connection failed — redeploy Apps Script with updated Code.gs');
             }
         }
 
@@ -1266,26 +1292,20 @@
             try {
                 if (!silent) showToast('Syncing to Google Sheet...');
                 const payload = { action: 'syncAll', shifts: shifts };
-                // Use text/plain to avoid CORS preflight failures on Google Apps Script redirects
-                const res = await fetch(url, {
+                // no-cors ensures Safari allows the POST to Google Apps Script redirect
+                await fetch(url, {
                     method: 'POST',
-                    redirect: 'follow',
+                    mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(payload)
                 });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (data.ok) {
-                    syncUrl = url;
-                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
-                    updateSyncIndicator();
-                    showToast(`Synced to Google Sheet (${data.count ?? shifts.length} shifts)`);
-                } else {
-                    showToast('Sync error: ' + (data.error || 'Unknown'));
-                }
+                syncUrl = url;
+                localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
+                updateSyncIndicator();
+                if (!silent) showToast(`Sent ${shifts.length} shift${shifts.length === 1 ? '' : 's'} to Google Sheet ✓`);
             } catch (err) {
                 console.warn('Sync push failed:', err.message || err);
-                if (!silent) showToast('Sync blocked — check deployment access ("Anyone")');
+                if (!silent) showToast('Sync failed — check your Web App URL');
             }
         }
 
@@ -1298,13 +1318,8 @@
             try {
                 showToast('Loading shifts from Google Sheet...');
                 const sep = url.includes('?') ? '&' : '?';
-                const res = await fetch(`${url}${sep}action=list`, {
-                    method: 'GET',
-                    redirect: 'follow'
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (data.ok && Array.isArray(data.shifts)) {
+                const data = await jsonpRequest(`${url}${sep}action=list`);
+                if (data && data.ok && Array.isArray(data.shifts)) {
                     shifts = data.shifts.map(s => ({
                         id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
                         date: String(s.date || '').split('T')[0],
@@ -1325,83 +1340,11 @@
                     updateSyncIndicator();
                     showToast(`Loaded ${shifts.length} shifts from Google Sheet`);
                 } else {
-                    showToast('Load failed: ' + (data.error || 'Invalid data'));
+                    showToast('Load failed: ' + ((data && data.error) || 'Invalid data'));
                 }
             } catch (err) {
                 console.warn('Sync pull failed:', err.message || err);
-                showToast('Pull blocked — open in Safari & check "Anyone" access');
-            }
-        }
-
-        async function pushAllToSheet(silent = false) {
-            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
-            if (!url) {
-                if (!silent) showToast('Paste and save your Web App URL first');
-                return;
-            }
-            try {
-                if (!silent) showToast('Syncing to Google Sheet...');
-                const payload = { action: 'syncAll', shifts: shifts };
-                // Use text/plain to avoid CORS preflight failures on Google Apps Script redirects
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (data.ok) {
-                    syncUrl = url;
-                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
-                    updateSyncIndicator();
-                    showToast(`Synced to Google Sheet (${data.count ?? shifts.length} shifts)`);
-                } else {
-                    showToast('Sync error: ' + (data.error || 'Unknown'));
-                }
-            } catch (err) {
-                console.error(err);
-                showToast('Failed to sync to Google Sheet');
-            }
-        }
-
-        async function pullFromSheet() {
-            const url = (document.getElementById('syncUrlInput').value.trim() || syncUrl);
-            if (!url) {
-                showToast('Paste and save your Web App URL first');
-                return;
-            }
-            try {
-                showToast('Loading shifts from Google Sheet...');
-                const sep = url.includes('?') ? '&' : '?';
-                const res = await fetch(`${url}${sep}action=list`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (data.ok && Array.isArray(data.shifts)) {
-                    shifts = data.shifts.map(s => ({
-                        id: String(s.id || 'shift-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
-                        date: String(s.date || '').split('T')[0],
-                        employer: String(s.employer || ''),
-                        start: String(s.start || '09:00'),
-                        end: String(s.end || '17:00'),
-                        breakMins: Number(s.breakMins) || 0,
-                        rate: Number(s.rate) || 0,
-                        multiplier: Number(s.multiplier) || 1.0,
-                        notes: String(s.notes || ''),
-                        status: s.status === 'verified' ? 'verified' : 'pending',
-                        actualPaid: (s.actualPaid === '' || s.actualPaid === null || s.actualPaid === undefined) ? null : Number(s.actualPaid)
-                    }));
-                    saveData();
-                    renderAll();
-                    syncUrl = url;
-                    localStorage.setItem(STORAGE_KEY_SYNC_URL, syncUrl);
-                    updateSyncIndicator();
-                    showToast(`Loaded ${shifts.length} shifts from Google Sheet`);
-                } else {
-                    showToast('Load failed: ' + (data.error || 'Invalid data'));
-                }
-            } catch (err) {
-                console.error(err);
-                showToast('Failed to pull from Google Sheet');
+                showToast('Pull failed — redeploy Apps Script with updated Code.gs');
             }
         }
 
